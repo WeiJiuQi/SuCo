@@ -68,7 +68,7 @@ We use eight real-world datasets for ANN search: [Deep1M](https://www.cse.cuhk.e
 
 #### Query
 
-In the original paper, we randomly select 100 data points as queries and remove them from the original datasets. Current online query timing includes query rotation, search, result writes, and state reset; evaluation and file output are excluded.
+We randomly select 100 data points as queries and remove them from the original datasets.
 
 #### Format of Dataset and Query
 
