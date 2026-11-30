@@ -4,8 +4,8 @@ This is the source code of the method proposed in paper: **[Subspace Collision: 
 
 ## Dependency
 
-+ g++ version: 11.4.0 
-+ CMake  >= 2.8.5
++ g++ with C++17 support (current build: 13.1.0)
++ Linux x86-64 with AVX-512F, AVX-512DQ, and AVX-512BW
 + Armadillo \>= 6.500.0
   + sudo apt-get install liblapack-dev libblas-dev libboost-dev
   + sudo apt-get install libarmadillo-dev
@@ -25,26 +25,29 @@ make
 ### Command and Parameters
 
 ```
-./suco --dataset-path $PATH_TO_DATASET$ --query-path $PATH_TO_QUERY$ --groundtruth-path $PATH_TO_GROUNDTRUTH$ --dataset-size $n$ --query-size $QUERY_SIZE$ --k-size $k$ --data-dimensionality $DIMENSIONALITY$ --subspace-dimensionality $SUBSPACE_DIMENSIONALITY$ --subspace-num $SUBSPACE_NUMBER$ --candidate-ratio $beta$ --collision-ratio $alpha$ --kmeans-num-centroid $K$ --kmeans-num-iters $ITERATION$ --index-path $PATH_TO_INDEX$ --load-index --use-srht --parallel-query
+./suco --dataset-path "${PATH_TO_DATASET}" --query-path "${PATH_TO_QUERY}" --groundtruth-path "${PATH_TO_GROUNDTRUTH}" --dataset-size ${n} --query-size ${QUERY_SIZE} --k-size ${k} --data-dimensionality ${DIMENSIONALITY} --subspace-dimensionality ${SUBSPACE_DIMENSIONALITY} --subspace-num ${SUBSPACE_NUMBER} --candidate-ratio ${beta} --collision-ratio ${alpha} --kmeans-num-centroid ${K} --kmeans-num-iters ${ITERATION} --index-path "${PATH_TO_INDEX}" --rotation-mode structured-permuted --rotation-seed 42
 ```
 
 + --dataset-path: the path to dataset file
-+ --query-path: the path to query file 
++ --query-path: the path to query file
 + --groundtruth-path: the path to groundtruth file
-+ --dataset-size: n, a positive integer, the cardinality of dataset
++ --dataset-size: n, the exact number of base rows to index; the program no longer subtracts 100 internally
 + --query-size: a positive integer, the number of queries in the query file
 + --k-size: a positive integer, the number of returned points for k-ANN queries
 + --data-dimensionality: a positive integer, the dimensionality of dataset
-+ --subspace-dimensionality: a positive integer, the dimensionality of each subspace
++ --subspace-dimensionality: an even positive integer s, with s * subspace-num equal to the working dimension after rotation
 + --subspace-num: a positive integer, the number of subspaces
-+ --candidate-ratio: beta, a positive number in (0,1], beta*n candidates will be selected for reranking
++ --candidate-ratio: beta, a positive number in (0,1]; beta*n is the candidate target, and retaining a complete boundary score layer may return more candidates
 + --collision-ratio: alpha, a positive number in (0,1], alpha*n points will be considered as colliding with query
 + --kmeans-num-centroid: K, a positive integer, the number of clusters for K-means clustering
 + --kmeans-num-iters: a positive integer, the number of iterations for K-means clustering
 + --index-path: the path to index file, when --load-index is set, load the index from this file, when --load-index is not set, generate index and save to this file
 + --load-index: whether generate or load index from the --index-path
-+ --use-srht: enable dimension-preserving SRHT (Structured Random Hadamard Transform) preprocessing on dataset and queries before indexing/querying.
++ --rotation-mode: none (default), structured-permuted (dimension-preserving rotation with coordinate permutation), or padded-hadamard (zero-pad to the next power of two and retain all transformed coordinates)
++ --rotation-seed: seed for the random rotation, default 42
 + --parallel-query: enable multi-threaded query processing
+
+Keep the index together with its `.meta.json` and `.rotation` files. Add `--load-index` to reuse it; use fresh paths for a new index. If the same base moves to another path, pass an explicit `--base-id` matching the saved metadata.
 
 ## Dataset, Query, and Benchmark
 
@@ -65,15 +68,15 @@ We use eight real-world datasets for ANN search: [Deep1M](https://www.cse.cuhk.e
 
 #### Query
 
-We randomly select 100 data points as queries and remove them from the original datasets.
+In the original paper, we randomly select 100 data points as queries and remove them from the original datasets. Current online query timing includes query rotation, search, result writes, and state reset; evaluation and file output are excluded.
 
 #### Format of Dataset and Query
 
-Our input dataset file and query file is in binary format without any indice, i.e., the binary file is organized as the following format:
+The dataset and query are separate, headerless binary files of row-major FP32 vectors (little-endian), without IDs or per-vector dimension headers:
 
 ```
-{The binary vectors of data points, arranged in turn}
-{The binary vectors of query points, arranged in turn}
+Dataset file: {The FP32 vectors of data points, arranged in turn}
+Query file:   {The FP32 vectors of query points, arranged in turn}
 ```
 
 #### Groundtruth
@@ -81,8 +84,10 @@ Our input dataset file and query file is in binary format without any indice, i.
 The format of groundtruth file is:
 
 ```
-{The index (type: long int) of exact k-NN points in the dataset, arranged in turn for each query point}
+{The zero-based row IDs (int64 by default) of exact nearest neighbors, arranged by rank for each query point}
 ```
+
+Use `--gt-width` when the stored number of neighbors per query differs from k; `--gt-id-bytes 4` reads uint32 IDs instead of the default int64.
 
 ## Parameters used in Our Paper
 
@@ -108,6 +113,8 @@ The format of groundtruth file is:
 |    TinyImages80M    |  79,302,017  |         384         |           48            |      8       |
 |      Sift100M       | 100,000,000  |         128         |           16            |      8       |
 |   Yandex Deep100M   | 100,000,000  |         96          |           12            |      8       |
+
+These are the original dimension-preserving splits. For `padded-hadamard`, keep the raw `data-dimensionality` and use working-dimension splits: Gist1M (1024, Ns=8, s=128), SPACEV10M and Deep10M/Deep100M (128, Ns=8, s=16), and TinyImages80M (512, Ns=8, s=64). The power-of-two datasets keep their listed splits.
 
 ## Citation
 

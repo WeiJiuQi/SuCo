@@ -60,6 +60,7 @@ int and_popcnt_AVX512VBMI_lookup(
         const uint8_t* data2,
         const size_t n);
 
+/// Jaccard distance; two empty bit sets (including n=0) have distance zero.
 float jaccard_AVX512(
         const uint8_t* a,
         const uint8_t* b,

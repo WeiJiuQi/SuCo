@@ -1,2 +1,45 @@
+# Build products and generated test fixtures.
+/suco
+/build/
+*.o
+*.a
+*.so
+
+# Local datasets, index caches (including legacy SRHT names), and results.
+/data/
+/datasets/
+/indexes/
+/indices/
+/results/
 *.bin
-suco
+*.bin_srht*
+*.index
+*.index_srht*
+*.index.meta.json
+*.rotation
+*.f32
+*.fvecs
+*.bvecs
+*.ivecs
+*.fbin
+*.ibin
+*.i32
+*.i64
+*.ids
+*.construction.json
+*.runs.csv
+*.per_query.csv
+
+# Reviewer experiments and machine-specific historical thread selection.
+/experiments/r1c3/
+/experiments/rotation_variants/fixed_transform_threads.json
+
+# Python caches, local environments, and runtime scratch files.
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
+*.log
+*.pid
+*.tmp.*

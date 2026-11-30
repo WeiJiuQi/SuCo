@@ -22,7 +22,7 @@ float euclidean_distance_SIMD(float * t, float * s, int size) {
     __m256 v_fd,v_t,v_s,v_d,distancev;
 
     v_fd=_mm256_setzero_ps ();
-    while (size > 0) {
+    while (size >= 8) {
         v_t=_mm256_loadu_ps (&t[i]);
         v_s=_mm256_loadu_ps (&s[i]);
         
@@ -38,6 +38,12 @@ float euclidean_distance_SIMD(float * t, float * s, int size) {
     distancev = _mm256_hadd_ps (distancev, distancev);
     _mm256_storeu_ps (distancef ,distancev);
     distance +=distancef[0]+distancef[4];
+    while (size > 0) {
+        --size;
+        const float difference = t[i] - s[i];
+        distance += difference * difference;
+        ++i;
+    }
     return distance;
 }
 
@@ -58,8 +64,6 @@ static inline __m128 masked_read (int d, const float *x) {
     return _mm_load_ps(buf);
     // cannot use AVX2 _mm_mask_set1_epi32
 }
-uint8_t lookup8bit[256];
-//extern uint8_t lookup8bit[256];
 
 float
 fvec_inner_product_avx512(const float* x, const float* y, size_t d) {
@@ -278,11 +282,11 @@ popcnt_AVX512VBMI_lookup(const uint8_t* data, const size_t n) {
 
     __m512i acc = _mm512_setzero_si512();
 
-    while (i + 64 < n) {
+    while (n - i >= 64) {
 
         __m512i local = _mm512_setzero_si512();
 
-        for (int k=0; k < 255/8 && i + 64 < n; k++, i += 64) {
+        for (int k=0; k < 255/8 && n - i >= 64; k++, i += 64) {
             const __m512i vec = _mm512_loadu_si512(reinterpret_cast<const __m512i*>(data + i));
             const __m512i lo  = _mm512_and_si512(vec, low_mask);
             const __m512i hi  = _mm512_and_si512(_mm512_srli_epi32(vec, 4), low_mask);
@@ -300,7 +304,7 @@ popcnt_AVX512VBMI_lookup(const uint8_t* data, const size_t n) {
 
     int result = _mm512_hsum_epi64(acc);
     for (/**/; i < n; i++) {
-        result += lookup8bit[data[i]];
+        result += __builtin_popcount(static_cast<unsigned>(data[i]));
     }
 
     return result;
@@ -322,11 +326,11 @@ xor_popcnt_AVX512VBMI_lookup(const uint8_t* data1, const uint8_t* data2, const s
 
     __m512i acc = _mm512_setzero_si512();
 
-    while (i + 64 < n) {
+    while (n - i >= 64) {
 
         __m512i local = _mm512_setzero_si512();
 
-        for (int k=0; k < 255/8 && i + 64 < n; k++, i += 64) {
+        for (int k=0; k < 255/8 && n - i >= 64; k++, i += 64) {
             const __m512i s1 = _mm512_loadu_si512(reinterpret_cast<const __m512i*>(data1 + i));
             const __m512i s2 = _mm512_loadu_si512(reinterpret_cast<const __m512i*>(data2 + i));
             const __m512i vec = _mm512_xor_si512(s1, s2);
@@ -346,7 +350,7 @@ xor_popcnt_AVX512VBMI_lookup(const uint8_t* data1, const uint8_t* data2, const s
 
     int result = _mm512_hsum_epi64(acc);
     for (/**/; i < n; i++) {
-        result += lookup8bit[data1[i]^data2[i]];
+        result += __builtin_popcount(static_cast<unsigned>(data1[i] ^ data2[i]));
     }
 
     return result;
@@ -368,11 +372,11 @@ or_popcnt_AVX512VBMI_lookup(const uint8_t* data1, const uint8_t* data2, const si
 
     __m512i acc = _mm512_setzero_si512();
 
-    while (i + 64 < n) {
+    while (n - i >= 64) {
 
         __m512i local = _mm512_setzero_si512();
 
-        for (int k=0; k < 255/8 && i + 64 < n; k++, i += 64) {
+        for (int k=0; k < 255/8 && n - i >= 64; k++, i += 64) {
             const __m512i s1 = _mm512_loadu_si512(reinterpret_cast<const __m512i*>(data1 + i));
             const __m512i s2 = _mm512_loadu_si512(reinterpret_cast<const __m512i*>(data2 + i));
             const __m512i vec = _mm512_or_si512(s1, s2);
@@ -392,7 +396,7 @@ or_popcnt_AVX512VBMI_lookup(const uint8_t* data1, const uint8_t* data2, const si
 
     int result = _mm512_hsum_epi64(acc);
     for (/**/; i < n; i++) {
-        result += lookup8bit[data1[i]|data2[i]];
+        result += __builtin_popcount(static_cast<unsigned>(data1[i] | data2[i]));
     }
 
     return result;
@@ -414,11 +418,11 @@ and_popcnt_AVX512VBMI_lookup(const uint8_t* data1, const uint8_t* data2, const s
 
     __m512i acc = _mm512_setzero_si512();
 
-    while (i + 64 < n) {
+    while (n - i >= 64) {
 
         __m512i local = _mm512_setzero_si512();
 
-        for (int k=0; k < 255/8 && i + 64 < n; k++, i += 64) {
+        for (int k=0; k < 255/8 && n - i >= 64; k++, i += 64) {
             const __m512i s1 = _mm512_loadu_si512(reinterpret_cast<const __m512i*>(data1 + i));
             const __m512i s2 = _mm512_loadu_si512(reinterpret_cast<const __m512i*>(data2 + i));
             const __m512i vec = _mm512_and_si512(s1, s2);
@@ -438,7 +442,7 @@ and_popcnt_AVX512VBMI_lookup(const uint8_t* data1, const uint8_t* data2, const s
 
     int result = _mm512_hsum_epi64(acc);
     for (/**/; i < n; i++) {
-        result += lookup8bit[data1[i]&data2[i]];
+        result += __builtin_popcount(static_cast<unsigned>(data1[i] & data2[i]));
     }
 
     return result;
@@ -448,7 +452,7 @@ float
 jaccard_AVX512(const uint8_t * a, const uint8_t * b, size_t n) {
     int accu_num = and_popcnt_AVX512VBMI_lookup(a,b,n);
     int accu_den = or_popcnt_AVX512VBMI_lookup(a,b,n);
-    return (accu_den == 0) ? 1.0 : ((float)(accu_den - accu_num) / (float)(accu_den));
+    return (accu_den == 0) ? 0.0f : ((float)(accu_den - accu_num) / (float)(accu_den));
 }
 
 } // namespace faiss
